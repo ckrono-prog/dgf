@@ -54,9 +54,9 @@ export default function ProfilePage() {
       items: [
         { icon: Eye, label: "View Full Profile", href: "/profile/view" },
         { icon: ShoppingBag, label: "My Shop", href: `/shop/${user.id}` },
-        { icon: Package, label: "My Listings", href: "/profile/view", badge: profile.listings_count || 0 },
-        { icon: CheckSquare, label: "Mark as Sold", href: "/profile/view" },
-        { icon: Award, label: "Achievements", href: "/profile/view" },
+        { icon: Package, label: "My Listings", href: "/my-listings", badge: profile.listings_count || 0 },
+        { icon: CheckSquare, label: "Mark as Sold", href: "/my-listings" },
+        { icon: Award, label: "Achievements", href: "/achievements" },
       ]
     },
     {
@@ -64,18 +64,19 @@ export default function ProfilePage() {
       items: [
         { icon: ShoppingCart, label: "Orders & Purchases", href: "/orders" },
         { icon: Heart, label: "Saved Items", href: "/saved" },
-        { icon: Tag, label: "Offers & Coupons", href: "/orders" },
+        { icon: Tag, label: "Offers & Coupons", href: "/offers-coupons" },
       ]
     },
     {
       title: "Account",
       items: [
-        { icon: Star, label: "My Reviews", href: "/profile/view" },
-        { icon: Wallet, label: "Wallet", href: "/orders" },
+        { icon: CheckSquare, label: "Verify Your Account", href: "/kyc" },
+        { icon: Star, label: "My Reviews", href: "/my-reviews" },
+        { icon: Wallet, label: "Wallet", href: "/wallet" },
         { icon: Bell, label: "Notifications", href: "/notifications" },
         { icon: Settings, label: "Settings", href: "/settings" },
-        { icon: HelpCircle, label: "Help & Support", href: "/settings" },
-        { icon: Gift, label: "Invite & Earn", href: "/settings" },
+        { icon: HelpCircle, label: "Help & Support", href: "/help-support" },
+        { icon: Gift, label: "Invite & Earn", href: "/invite-earn" },
       ]
     }
   ];

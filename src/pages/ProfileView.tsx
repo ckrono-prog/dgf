@@ -5,11 +5,13 @@ import { Link, useLocation } from "wouter";
 import { ChevronLeft, MapPin, Calendar, Star, Share2, MoreVertical, ShoppingBag, Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProductCard from "@/components/ProductCard";
+import { useToast } from "@/hooks/use-toast";
 
 type Tab = "Listings" | "Sold" | "Saved" | "Reviews" | "Likes";
 
 export default function ProfileViewPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [profile, setProfile] = useState<any>(null);
   const [products, setProducts] = useState<any[]>([]);
@@ -18,6 +20,17 @@ export default function ProfileViewPage() {
   const [reviews, setReviews] = useState<any[]>([]);
   const [achievements, setAchievements] = useState<any[]>([]);
   const [tab, setTab] = useState<Tab>("Listings");
+
+  const handleShareProfile = async () => {
+    const baseUrl = 'https://berling-market.web.app';
+    const shareUrl = `${baseUrl}/profile/${user?.id}`;
+    if (navigator.share) {
+      await navigator.share({ title: `Check out my profile on Marketplace`, url: shareUrl });
+    } else {
+      await navigator.clipboard.writeText(shareUrl);
+      toast({ description: "Profile link copied!" });
+    }
+  };
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -81,7 +94,7 @@ export default function ProfileViewPage() {
         </button>
         <h1 className="text-lg font-bold">My Profile</h1>
         <div className="flex gap-1">
-          <button className="p-2 rounded-full hover:bg-muted"><Share2 size={20} /></button>
+          <button onClick={handleShareProfile} className="p-2 rounded-full hover:bg-muted"><Share2 size={20} /></button>
           <button className="p-2 rounded-full hover:bg-muted"><MoreVertical size={20} /></button>
         </div>
       </div>

@@ -150,8 +150,8 @@ export default function ChatDetail() {
 
   return (
     <div className="flex flex-col h-screen bg-background">
-      {/* Header */}
-      <div className="flex items-center gap-3 p-4 border-b border-border bg-card sticky top-0 z-10">
+      {/* Header - Fixed at top */}
+      <div className="flex items-center gap-3 p-4 border-b border-border bg-card z-20 shrink-0">
         <button onClick={() => window.history.back()} className="p-2 -ml-2 rounded-full hover:bg-muted">
           <ChevronLeft size={24} />
         </button>
@@ -175,10 +175,10 @@ export default function ChatDetail() {
         <button className="p-2 -mr-2 rounded-full hover:bg-muted"><MoreVertical size={20} /></button>
       </div>
 
-      {/* Attached Product Banner */}
+      {/* Attached Product Banner - Fixed below header */}
       {attachedProduct && (
         <Link href={`/product/${attachedProduct.id}`}
-          className="flex items-center gap-3 px-4 py-2.5 bg-primary/5 border-b border-primary/10 hover:bg-primary/10 transition-colors">
+          className="flex items-center gap-3 px-4 py-2.5 bg-primary/5 border-b border-primary/10 hover:bg-primary/10 transition-colors z-20 shrink-0">
           <div className="w-10 h-10 rounded-lg bg-muted overflow-hidden shrink-0">
             {attachedProduct.product_images?.[0]?.url
               ? <img src={attachedProduct.product_images[0].url} className="w-full h-full object-cover"
@@ -194,8 +194,8 @@ export default function ChatDetail() {
         </Link>
       )}
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      {/* Messages - Scrollable only */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
         {messages.map((msg, i) => {
           const isMe = msg.sender_id === user?.id;
           const showTime = i === messages.length - 1 || messages[i + 1]?.sender_id !== msg.sender_id;
@@ -240,13 +240,13 @@ export default function ChatDetail() {
       </div>
 
       {warning && (
-        <div className="px-4 py-2 bg-destructive/10 text-destructive text-sm font-medium flex items-center justify-center gap-2 border-t border-destructive/20">
+        <div className="px-4 py-2 bg-destructive/10 text-destructive text-sm font-medium flex items-center justify-center gap-2 border-t border-destructive/20 z-20 shrink-0">
           <AlertCircle size={16} /> {warning}
         </div>
       )}
 
-      {/* Input */}
-      <form onSubmit={handleSend} className="p-3 border-t border-border bg-card flex gap-2 items-center pb-safe">
+      {/* Input - Fixed at bottom */}
+      <form onSubmit={handleSend} className="p-3 border-t border-border bg-card flex gap-2 items-center shrink-0 z-20">
         <button type="button" onClick={handleShareLocation} disabled={loadingLocation}
           title="Share Location"
           className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0 disabled:opacity-40">

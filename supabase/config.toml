@@ -19,12 +19,5 @@ enable_confirmations = true
 otp_length = 6
 otp_expiry = 3600
 
-[auth.rate_limits]
-email_sent = 2
-token_refresh = 150
-sign_in_sign_ups = 30
-anonymous_users = 30
-token_verifications = 30
-
 [storage]
 file_size_limit = "50MiB"

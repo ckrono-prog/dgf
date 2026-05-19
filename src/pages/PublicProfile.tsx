@@ -21,6 +21,17 @@ export default function PublicProfilePage() {
   const [followLoading, setFollowLoading] = useState(false);
   const [tab, setTab] = useState<Tab>("Listings");
 
+  const handleShareProfile = async () => {
+    const baseUrl = 'https://berling-market.web.app';
+    const shareUrl = `${baseUrl}/profile/${profile.id}`;
+    if (navigator.share) {
+      await navigator.share({ title: `Check out ${profile.username}'s profile`, url: shareUrl });
+    } else {
+      await navigator.clipboard.writeText(shareUrl);
+      toast({ description: "Profile link copied!" });
+    }
+  };
+
   const profileId = params?.id;
 
   useEffect(() => {
@@ -117,7 +128,7 @@ export default function PublicProfilePage() {
           <ChevronLeft size={24} />
         </button>
         <h1 className="text-lg font-bold">{profile.username}'s Profile</h1>
-        <button className="p-2 rounded-full hover:bg-muted"><Share2 size={20} /></button>
+        <button onClick={handleShareProfile} className="p-2 rounded-full hover:bg-muted"><Share2 size={20} /></button>
       </div>
 
       {/* Profile Info */}

@@ -26,6 +26,9 @@ interface ProductCardProps {
 export default function ProductCard({ product }: ProductCardProps) {
   const imageUrl = product.product_images?.[0]?.url;
   const currency = product.currency || "USD";
+  const priceLabel = typeof product.price === "number"
+    ? new Intl.NumberFormat("en-US", { style: "currency", currency }).format(product.price)
+    : product.price || "";
 
   return (
     <Link href={`/product/${product.id}`} className="block">
@@ -35,7 +38,8 @@ export default function ProductCard({ product }: ProductCardProps) {
           {imageUrl ? (
             <img
               src={imageUrl}
-              alt={product.title}
+              alt={product.title || "Product image"}
+              loading="lazy"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
           ) : (
@@ -46,6 +50,8 @@ export default function ProductCard({ product }: ProductCardProps) {
             </div>
           )}
           <button
+            type="button"
+            aria-label="Save item"
             className="absolute top-2 right-2 p-1.5 rounded-full bg-background/80 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
           >
@@ -57,8 +63,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         <div className="p-3">
           <p className="text-sm font-medium text-foreground line-clamp-2 leading-tight mb-1">{product.title}</p>
           <p className="text-sm font-bold text-primary">
-            {currency === "USD" ? "$" : currency}{" "}
-            {typeof product.price === "number" ? product.price.toFixed(2) : product.price}
+            {priceLabel}
           </p>
           {product.profiles?.username && (
             <p className="text-xs text-muted-foreground mt-1 truncate">@{product.profiles.username}</p>

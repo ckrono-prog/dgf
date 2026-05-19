@@ -405,3 +405,126 @@ CREATE POLICY "Service role can insert achievements" ON public.achievements FOR 
 -- CREATE POLICY "Users can update own avatar" ON storage.objects FOR UPDATE USING (bucket_id = 'avatars' AND auth.uid()::text = (storage.foldername(name))[1]);
 -- CREATE POLICY "Product images publicly accessible" ON storage.objects FOR SELECT USING (bucket_id = 'product-images');
 -- CREATE POLICY "Authenticated users can upload product images" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'product-images' AND auth.role() = 'authenticated');
+
+-- ============================================================
+-- REFERRAL SYSTEM
+-- ============================================================
+CREATE TABLE IF NOT EXISTS public.referral_codes (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE NOT NULL,
+  code TEXT UNIQUE NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(user_id, code)
+);
+
+ALTER TABLE public.referral_codes ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Codes are viewable by everyone" ON public.referral_codes FOR SELECT USING (true);
+CREATE POLICY "Users can create own referral code" ON public.referral_codes FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+-- ============================================================
+-- REFERRALS TABLE (tracks signup invitations)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS public.referrals (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  referrer_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE NOT NULL,
+  referee_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  referee_email TEXT,
+  referral_code TEXT NOT NULL,
+  status TEXT DEFAULT 'invited' CHECK (status IN ('invited', 'signed-up', 'purchased', 'expired')),
+  earned_amount NUMERIC DEFAULT 0,
+  commission_rate NUMERIC DEFAULT 10,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  signed_up_at TIMESTAMPTZ,
+  purchased_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '90 days'),
+  metadata JSONB
+);
+
+ALTER TABLE public.referrals ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can view own referrals" ON public.referrals FOR SELECT USING (auth.uid() = referrer_id OR auth.uid() = referee_id);
+CREATE POLICY "Users can create referrals" ON public.referrals FOR INSERT WITH CHECK (true);
+CREATE POLICY "Users can update own referrals" ON public.referrals FOR UPDATE USING (auth.uid() = referrer_id);
+
+-- ============================================================
+-- USER BOOSTS TABLE (1 day activity boosters)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS public.user_boosts (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE NOT NULL,
+  boost_type TEXT NOT NULL CHECK (boost_type IN ('signup', 'first-sale', 'purchased')),
+  reason TEXT,
+  starts_at TIMESTAMPTZ DEFAULT NOW(),
+  expires_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '1 day'),
+  is_active BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.user_boosts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can view own boosts" ON public.user_boosts FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Service can create boosts" ON public.user_boosts FOR INSERT WITH CHECK (true);
+CREATE POLICY "Users can update own boosts" ON public.user_boosts FOR UPDATE USING (auth.uid() = user_id);
+
+-- Function to auto-deactivate expired boosts
+CREATE OR REPLACE FUNCTION public.deactivate_expired_boosts()
+RETURNS TRIGGER AS $$
+BEGIN
+  UPDATE public.user_boosts SET is_active = false WHERE expires_at < NOW() AND is_active = true;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================
+-- REFERRAL EARNINGS TABLE (commission tracking)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS public.referral_earnings (
+  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  referrer_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE NOT NULL,
+  referral_id UUID REFERENCES public.referrals(id) ON DELETE CASCADE,
+  earnings_type TEXT NOT NULL CHECK (earnings_type IN ('signup-bonus', 'first-purchase', 'repeat-purchase')),
+  amount NUMERIC NOT NULL,
+  related_sale_id UUID,
+  description TEXT,
+  status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'earned', 'paid-out', 'cancelled')),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  earned_at TIMESTAMPTZ,
+  paid_out_at TIMESTAMPTZ
+);
+
+ALTER TABLE public.referral_earnings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can view own earnings" ON public.referral_earnings FOR SELECT USING (auth.uid() = referrer_id);
+CREATE POLICY "Service can create earnings" ON public.referral_earnings FOR INSERT WITH CHECK (true);
+
+-- Function to calculate total earnings for a user
+CREATE OR REPLACE FUNCTION public.get_referral_earnings(user_id UUID)
+RETURNS TABLE (total_earned NUMERIC, pending NUMERIC, paid_out NUMERIC) AS $$
+BEGIN
+  RETURN QUERY
+  SELECT
+    COALESCE(SUM(amount), 0) as total_earned,
+    COALESCE(SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END), 0) as pending,
+    COALESCE(SUM(CASE WHEN status = 'paid-out' THEN amount ELSE 0 END), 0) as paid_out
+  FROM public.referral_earnings
+  WHERE referrer_id = user_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Function to get referral stats for user
+CREATE OR REPLACE FUNCTION public.get_referral_stats(user_id UUID)
+RETURNS TABLE (
+  total_invited INTEGER,
+  signed_up INTEGER,
+  purchased INTEGER,
+  total_earnings NUMERIC
+) AS $$
+BEGIN
+  RETURN QUERY
+  SELECT
+    COUNT(*)::INTEGER as total_invited,
+    COUNT(CASE WHEN r.status = 'signed-up' THEN 1 END)::INTEGER as signed_up,
+    COUNT(CASE WHEN r.status = 'purchased' THEN 1 END)::INTEGER as purchased,
+    COALESCE(SUM(re.amount), 0) as total_earnings
+  FROM public.referrals r
+  LEFT JOIN public.referral_earnings re ON r.id = re.referral_id
+  WHERE r.referrer_id = user_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

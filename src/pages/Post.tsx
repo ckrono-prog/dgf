@@ -29,14 +29,20 @@ export default function PostPage() {
   // Auto-detect currency from seller's country
   useEffect(() => {
     if (!user) return;
-    supabase.from('profiles').select('country, currency').eq('id', user.id).single().then(({ data }) => {
-      if (data?.currency) {
-        setCurrency(data.currency);
-      } else if (data?.country) {
-        const detected = getCurrencyForCountry(data.country);
-        setCurrency(detected);
-      }
-    });
+    supabase.from('profiles').select('country, currency').eq('id', user.id).single()
+      .then(({ data, error }) => {
+        if (error) {
+          console.warn('Profile fetch error:', error);
+          return;
+        }
+        if (data?.currency) {
+          setCurrency(data.currency);
+        } else if (data?.country) {
+          const detected = getCurrencyForCountry(data.country);
+          setCurrency(detected);
+        }
+      })
+      .catch(err => console.warn('Profile fetch error:', err));
   }, [user]);
 
   if (!user) {
@@ -64,6 +70,56 @@ export default function PostPage() {
     setPreviews(prev => prev.filter((_, idx) => idx !== i));
   };
 
+  // Compress image to reduce file size (target: 200-300KB)
+  const compressImage = (file: File): Promise<Blob> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let { width, height } = img;
+          
+          // Resize if larger than 1200px
+          const maxDim = 1200;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Could not get canvas context'));
+            return;
+          }
+          
+          ctx.drawImage(img, 0, 0, width, height);
+          
+          // Compress to JPEG with quality 0.75 for balance
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                reject(new Error('Canvas compression failed'));
+                return;
+              }
+              console.log(`📦 Compressed ${file.name}: ${(file.size / 1024).toFixed(0)}KB → ${(blob.size / 1024).toFixed(0)}KB`);
+              resolve(blob);
+            },
+            'image/jpeg',
+            0.75
+          );
+        };
+        img.onerror = () => reject(new Error('Failed to load image'));
+        img.src = e.target?.result as string;
+      };
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+  };
+
   const fileToBase64 = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -82,6 +138,12 @@ export default function PostPage() {
     setLoading(true);
 
     try {
+      if (!images.length) {
+        toast({ description: "Please add at least one photo", variant: "destructive" });
+        setLoading(false);
+        return;
+      }
+
       const { data: product, error } = await supabase.from('products').insert({
         seller_id: user.id,
         title: title.trim(),
@@ -95,31 +157,125 @@ export default function PostPage() {
 
       if (error) throw error;
 
+      let uploadedCount = 0;
+      let uploadErrors: string[] = [];
+      
       for (let i = 0; i < images.length; i++) {
         const file = images[i];
         try {
+          console.log(`📸 Processing image ${i}:`, file.name, `(${(file.size / 1024).toFixed(0)}KB)`);
+          
+          // Compress image first
+          let compressedBlob: Blob;
+          try {
+            compressedBlob = await compressImage(file);
+          } catch (compressErr) {
+            console.warn('⚠️ Compression failed, using original file:', compressErr);
+            compressedBlob = file;
+          }
+          
+          // Create file from compressed blob
           const fileExt = file.name.split('.').pop() || 'jpg';
           const fileName = `${user.id}/${product.id}-${i}-${Date.now()}.${fileExt}`;
+          const compressedFile = new File([compressedBlob], file.name, { type: 'image/jpeg' });
+          
+          console.log(`⬆️ Uploading to storage as:`, fileName);
+          
           const { error: uploadError } = await supabase.storage
             .from('product-images')
-            .upload(fileName, file, { contentType: file.type });
+            .upload(fileName, compressedFile, { contentType: 'image/jpeg' });
 
-          if (!uploadError) {
-            const { data: { publicUrl } } = supabase.storage.from('product-images').getPublicUrl(fileName);
-            await supabase.from('product_images').insert({ product_id: product.id, url: publicUrl, order: i });
+          if (uploadError) {
+            console.error('⚠️ Storage upload error for image', i, uploadError);
+            uploadErrors.push(`Image ${i}: ${uploadError.message}`);
+            
+            // Try base64 fallback
+            try {
+              const base64 = await fileToBase64(file);
+              console.log(`Using base64 fallback for image ${i}, length:`, base64.length);
+              const { error: insertError, data: insertData } = await supabase.from('product_images').insert({ 
+                product_id: product.id, 
+                url: base64, 
+                order: i 
+              }).select();
+              if (insertError) {
+                console.error('❌ Base64 insert error for image', i, insertError);
+                uploadErrors.push(`Image ${i} base64: ${insertError.message}`);
+              } else {
+                console.log('✅ Base64 image inserted successfully:', insertData);
+                uploadedCount++;
+              }
+            } catch (base64Err: any) {
+              console.error('❌ Base64 conversion failed:', base64Err);
+              uploadErrors.push(`Image ${i} base64 failed: ${base64Err.message}`);
+            }
           } else {
-            const base64 = await fileToBase64(file);
-            await supabase.from('product_images').insert({ product_id: product.id, url: base64, order: i });
+            console.log('✅ Storage upload successful for image', i, `(${(compressedBlob.size / 1024).toFixed(0)}KB)`);
+            const { data: { publicUrl } } = supabase.storage.from('product-images').getPublicUrl(fileName);
+            console.log(`🖼️ Image URL for image ${i}:`, publicUrl);
+            
+            const { error: insertError, data: insertData } = await supabase.from('product_images').insert({ 
+              product_id: product.id, 
+              url: publicUrl, 
+              order: i 
+            }).select();
+            if (insertError) {
+              console.error('❌ Database insert error for image', i, insertError);
+              uploadErrors.push(`Image ${i} DB insert: ${insertError.message}`);
+            } else {
+              console.log('✅ Image inserted successfully:', insertData);
+              uploadedCount++;
+            }
           }
-        } catch (imgErr) {
-          console.warn('Image upload failed for image', i, imgErr);
+        } catch (imgErr: any) {
+          console.error('❌ Image upload exception for image', i, imgErr);
+          uploadErrors.push(`Image ${i} exception: ${imgErr.message}`);
         }
       }
 
-      await supabase.rpc('increment_listings_count', { user_id: user.id }).catch(() => {});
-      toast({ description: "Listing posted successfully!" });
-      setLocation(`/product/${product.id}`);
+      console.log(`📊 Total images uploaded: ${uploadedCount}/${images.length}`);
+      
+      if (uploadedCount === 0) {
+        const errorSummary = uploadErrors.slice(0, 3).join('\n');
+        console.error('All errors:', uploadErrors);
+        toast({ 
+          description: `Failed to upload images:\n${errorSummary}`, 
+          variant: "destructive" 
+        });
+      } else if (uploadedCount < images.length) {
+        toast({ 
+          description: `⚠️ Uploaded ${uploadedCount}/${images.length} images`, 
+          variant: "destructive" 
+        });
+      } else {
+        toast({ description: `Listing posted successfully with ${uploadedCount}/${images.length} images!` });
+        // Clear the form after success
+        setTitle("");
+        setPrice("");
+        setCategory("");
+        setDescription("");
+        setItemLocation("");
+        setImages([]);
+        setPreviews([]);
+      }
+
+      // RPC function may not exist yet - skip silently if not available
+      if (uploadedCount > 0) {
+        supabase.rpc('increment_listings_count', { user_id: user.id })
+          .then(() => {})
+          .catch(() => {});
+      }
+
+      // Don't redirect - stay on post page so user can see errors and post more items
+      // After a short delay, optionally offer to view the product
+      setTimeout(() => {
+        const viewProductButton = confirm(`View your new listing? (Click Cancel to post another)`);
+        if (viewProductButton) {
+          setLocation(`/product/${product.id}`);
+        }
+      }, 2000);
     } catch (err: any) {
+      console.error('Full error details:', err);
       toast({ description: err.message || "Failed to post listing", variant: "destructive" });
     } finally {
       setLoading(false);

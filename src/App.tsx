@@ -33,6 +33,14 @@ import About from "@/pages/About";
 import Contact from "@/pages/Contact";
 import ReportSeller from "@/pages/ReportSeller";
 import WriteReview from "@/pages/WriteReview";
+import MyReviews from "@/pages/MyReviews";
+import Wallet from "@/pages/Wallet";
+import HelpSupport from "@/pages/HelpSupport";
+import InviteEarn from "@/pages/InviteEarn";
+import OffersCoupons from "@/pages/OffersCoupons";
+import Achievements from "@/pages/Achievements";
+import MyListings from "@/pages/MyListings";
+import KYC from "@/pages/KYC";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -79,6 +87,14 @@ function AppShell() {
             <Route path="/saved" component={SavedItems} />
             <Route path="/settings" component={Settings} />
             <Route path="/orders" component={Orders} />
+            <Route path="/my-reviews" component={MyReviews} />
+            <Route path="/wallet" component={Wallet} />
+            <Route path="/help-support" component={HelpSupport} />
+            <Route path="/invite-earn" component={InviteEarn} />
+            <Route path="/offers-coupons" component={OffersCoupons} />
+            <Route path="/achievements" component={Achievements} />
+            <Route path="/my-listings" component={MyListings} />
+            <Route path="/kyc" component={KYC} />
             <Route path="/terms" component={Terms} />
             <Route path="/seller-terms" component={SellerTerms} />
             <Route path="/buyer-terms" component={BuyerTerms} />

@@ -47,12 +47,16 @@ export default function ProductDetail() {
       if (data) {
         setProduct(data);
         if (user) {
-          supabase.from('product_views').insert({ product_id: data.id, viewer_id: user.id }).catch(() => {});
+          supabase.from('product_views').insert({ product_id: data.id, viewer_id: user.id })
+            .then(() => {})
+            .catch(() => {});
           supabase.from('saved_items').select('id').eq('user_id', user.id).eq('product_id', data.id).maybeSingle()
-            .then(({ data: s }) => setIsSaved(!!s));
+            .then(({ data: s }) => setIsSaved(!!s))
+            .catch(() => {});
           if (data.seller_id !== user.id) {
             supabase.from('follows').select('id').eq('follower_id', user.id).eq('following_id', data.seller_id).maybeSingle()
-              .then(({ data: f }) => setIsFollowing(!!f));
+              .then(({ data: f }) => setIsFollowing(!!f))
+              .catch(() => {});
           }
         }
       }
@@ -62,20 +66,14 @@ export default function ProductDetail() {
   }, [params?.id, user]);
 
   const loadReviews = useCallback(async (page: number, tab: ReviewTab) => {
-    if (!params?.id) return;
+    if (!params?.id || !product?.seller_id) return;
     setReviewsLoading(true);
     let q = supabase
       .from('reviews')
       .select('*, reviewer:profiles!reviewer_id(*)')
+      .eq('seller_id', product.seller_id)
       .order('created_at', { ascending: false })
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
-
-    // Load reviews for this seller
-    if (product?.seller_id) {
-      q = q.eq('seller_id', product.seller_id);
-    } else {
-      q = q.eq('seller_id', 'none');
-    }
     if (tab === "Positive") q = q.gte('rating', 4);
     if (tab === "Critical") q = q.lte('rating', 3);
 
@@ -213,11 +211,13 @@ export default function ProductDetail() {
   };
 
   const handleShare = async () => {
+    const baseUrl = 'https://berling-market.web.app';
+    const shareUrl = `${baseUrl}/product/${product.id}`;
     if (navigator.share) {
-      await navigator.share({ title: product.title, url: window.location.href });
+      await navigator.share({ title: product.title, url: shareUrl });
     } else {
-      await navigator.clipboard.writeText(window.location.href);
-      toast({ description: "Link copied!" });
+      await navigator.clipboard.writeText(shareUrl);
+      toast({ description: "Product link copied!" });
     }
   };
 

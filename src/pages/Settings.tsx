@@ -78,8 +78,8 @@ export default function SettingsPage() {
       items: [
         { type: "link", icon: Info, label: "About Marketplace", description: "Our mission and story", href: "/about" },
         { type: "link", icon: Mail, label: "Contact Us", description: "Get in touch with our team", href: "/contact" },
-        { type: "link", icon: Gift, label: "Invite Friends & Earn", description: "Share your referral link", href: "#" },
-        { type: "link", icon: HelpCircle, label: "Help Centre", description: "FAQs and guides", href: "/contact" },
+        { type: "link", icon: Gift, label: "Invite Friends & Earn", description: "Share your referral link", href: "/invite-earn" },
+        { type: "link", icon: HelpCircle, label: "Help Centre", description: "FAQs and guides", href: "/help-support" },
       ]
     },
     {
